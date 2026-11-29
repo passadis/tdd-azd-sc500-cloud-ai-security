@@ -57,16 +57,34 @@ Write-Pass "$location, gpt-4.1-mini $deploymentType ($zoneNote), capacity $capac
 
 Write-Step "Capacity checks in $location"
 $failures = [System.Collections.Generic.List[string]]::new()
+
+# A retry after a partly failed 'azd up' already holds this environment's model deployment and VM,
+# so only the difference from what exists must still be free.
+$existingModelUnits = 0
+$existingBVcpus = 0
+$labGroup = "rg-$envName"
+if ((& az group exists -n $labGroup --subscription $subscriptionId 2>$null) -eq 'true') {
+    foreach ($account in @(Invoke-AzSub cognitiveservices account list -g $labGroup | Where-Object { $_.location -eq $location })) {
+        $existingModelUnits += (@(Invoke-AzSub cognitiveservices account deployment list -g $labGroup -n $account.name |
+                Where-Object { $_.properties.model.name -eq 'gpt-4.1-mini' -and $_.sku.name -eq $deploymentType }) |
+            ForEach-Object { [int]$_.sku.capacity } | Measure-Object -Sum).Sum
+    }
+    $existingBVcpus = 2 * @(Invoke-AzSub vm list -g $labGroup | Where-Object { $_.location -eq $location -and $_.hardwareProfile.vmSize -eq 'Standard_B2s' }).Count
+    if ($existingModelUnits -or $existingBVcpus) { Write-Info "$labGroup already holds $existingModelUnits model units and $existingBVcpus B-series vCPUs; they count toward this run." }
+}
+$modelNeeded = [Math]::Max(0, $capacity - $existingModelUnits)
+$vcpuNeeded = [Math]::Max(0, 2 - $existingBVcpus)
+
 $model = Invoke-AzSub cognitiveservices model list -l $location |
     Where-Object { $_.kind -eq 'OpenAI' -and $_.model.name -eq 'gpt-4.1-mini' -and $_.model.version -eq '2025-04-14' }
 if ($model -and (@($model.model.skus.name) -contains $deploymentType)) { Write-Pass "gpt-4.1-mini 2025-04-14 is offered as $deploymentType" }
 else { $failures.Add("gpt-4.1-mini 2025-04-14 isn't offered as $deploymentType in $location.") }
 
 $usage = Invoke-AzSub cognitiveservices usage list -l $location | Where-Object { $_.name.value -eq "OpenAI.$deploymentType.gpt4.1-mini" }
-if ($usage -and ($usage.limit - $usage.currentValue) -ge $capacity) { Write-Pass "Model quota $($usage.currentValue)/$($usage.limit) used; $capacity needed" }
+$freeModel = if ($usage) { $usage.limit - $usage.currentValue } else { 0 }
+if ($usage -and $freeModel -ge $modelNeeded) { Write-Pass "Model quota $($usage.currentValue)/$($usage.limit) used; $modelNeeded more needed" }
 else {
-    $free = if ($usage) { $usage.limit - $usage.currentValue } else { 0 }
-    $failures.Add("Only $free of the $capacity model quota units are free for $deploymentType in $location. Soft-deleted AI resources keep their quota until purged ('azd down --purge'). Choose another region, lower AI_MODEL_CAPACITY, or request quota.")
+    $failures.Add("Only $freeModel of the $modelNeeded additional model quota units are free for $deploymentType in $location. Soft-deleted AI resources keep their quota until purged ('azd down --purge'). Choose another region, lower AI_MODEL_CAPACITY, or request quota.")
 }
 
 $sql = Invoke-Az rest --method get --url "https://management.azure.com/subscriptions/$subscriptionId/providers/Microsoft.Sql/locations/$location/capabilities?api-version=2023-08-01"
@@ -76,8 +94,8 @@ else { $failures.Add("Azure SQL provisioning is restricted for this subscription
 $b2s = Invoke-AzSub vm list-skus -l $location --size Standard_B2s --resource-type virtualMachines | Where-Object name -eq 'Standard_B2s'
 if ($b2s -and -not $b2s.restrictions) { Write-Pass 'Standard_B2s VM size is available' } else { $failures.Add("Standard_B2s isn't available to this subscription in $location.") }
 $bFamily = Invoke-AzSub vm list-usage -l $location | Where-Object { $_.name.value -eq 'standardBSFamily' }
-if ($bFamily -and ($bFamily.limit - $bFamily.currentValue) -ge 2) { Write-Pass "B-series vCPU quota $($bFamily.currentValue)/$($bFamily.limit) used; 2 needed" }
-else { $failures.Add("Fewer than 2 B-series vCPUs are free in $location.") }
+if ($bFamily -and ($bFamily.limit - $bFamily.currentValue) -ge $vcpuNeeded) { Write-Pass "B-series vCPU quota $($bFamily.currentValue)/$($bFamily.limit) used; $vcpuNeeded more needed" }
+else { $failures.Add("Fewer than $vcpuNeeded B-series vCPUs are free in $location. Request a quota increase or choose another region.") }
 
 if ($failures.Count) {
     $failures | ForEach-Object { Write-Fail $_ }
