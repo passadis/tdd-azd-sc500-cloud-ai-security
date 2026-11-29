@@ -17,11 +17,11 @@ The scenario is fictional: Contoso's service desk uses the *Contoso Support Copi
 | AI | 1 Azure OpenAI account with a `gpt-4.1-mini` deployment (`DataZoneStandard` by default), 1 API Management Developer instance in internal VNet mode with an Entra-validating policy |
 | Data | 1 Key Vault (RBAC, 7-day soft delete, `demo-canary` trap secret), 1 Storage account (no shared keys), 1 Azure SQL server with a Basic database (Entra-only, audited) |
 | Network | 1 VNet with 5 subnets, 4 private endpoints with private DNS zones, 2 NSGs, 1 NAT Gateway, 1 Azure Bastion (Basic) |
-| Compute | 1 Ubuntu 22.04 VM (Standard_B2s, Trusted Launch) with Azure CLI and `sqlcmd`, and a deliberately powerless system-assigned identity |
+| Compute | 1 Ubuntu 22.04 VM (Standard_D2als_v6 by default, Trusted Launch, NVMe) with Azure CLI and `sqlcmd`, and a deliberately powerless system-assigned identity |
 | Monitoring | 1 Log Analytics workspace with Microsoft Sentinel, 1 Application Insights (Entra-only ingestion), diagnostic settings on every service |
 | Microsoft Entra ID | 2 single-tenant app registrations for this environment (sign-in app and gateway API), created by the hooks and deleted by `azd down` |
 
-**Estimated cost: about $13/day** while running (retail, Sweden Central). See [Cost Management](#-cost-management).
+**Estimated cost: about $14/day** while running (retail, Sweden Central). See [Cost Management](#-cost-management).
 
 ## 🏗️ Architecture
 
@@ -41,7 +41,7 @@ Approximately **40 minutes**. API Management Developer in a virtual network acco
 
 - **Owner**, or **Contributor** plus **User Access Administrator**, on the subscription. The deployment creates role assignments.
 - Quota for **10 units of `gpt-4.1-mini`** of the selected deployment type in the chosen region, and permission to create Azure SQL servers there. The pre-checks verify both before anything is deployed.
-- 2 free **B-series vCPUs** for the lab VM.
+- 2 free vCPUs of the lab VM family (**Dalsv6** by default) and of the total regional vCPU quota.
 
 **Microsoft Entra ID.**
 
@@ -56,7 +56,9 @@ Approximately **40 minutes**. API Management Developer in a virtual network acco
 | EU | `swedencentral` (default), `francecentral`, `germanywestcentral`, `italynorth`, `polandcentral`, `spaincentral`, `westeurope` |
 | US | `eastus`, `eastus2`, `westus`, `westus3`, `northcentralus`, `southcentralus`, `centralus` |
 
-With `DataZoneStandard`, prompts and completions are processed within the data zone of the region, not necessarily in the region itself. Some subscription types can't create Azure SQL servers in every region; the pre-checks detect this.
+With `DataZoneStandard`, prompts and completions are processed within the data zone of the region, not necessarily in the region itself.
+
+**Recommended regions.** Some subscription types can't create Azure SQL servers in popular regions. In two of the author's test subscriptions, `westeurope` and `germanywestcentral` were restricted, while **`swedencentral`** (default), `francecentral` and `spaincentral` (EU), and `westus3` and `centralus` (US) passed every check in at least one of them. You don't need to guess: if the chosen region fails a pre-check, the `preprovision` hook tests the other supported regions for **your** subscription and lists up to three that pass. Nothing is deployed until the checks pass.
 
 ## 🚀 Deploy in 3 Steps
 
@@ -90,6 +92,7 @@ Set these with `azd env set <NAME> <value>` before `azd up`:
 | `AI_DEPLOYMENT_TYPE` | `DataZoneStandard` | `DataZoneStandard` or `GlobalStandard` (global processing, for example when data-zone quota isn't available) |
 | `AI_MODEL_CAPACITY` | `10` | Model capacity in thousands of tokens per minute |
 | `APP_SERVICE_SKU` | `S1` | App Service plan size: `B1`, `B2`, `B3`, `S1`, `S2`, `S3`, `P0v3` or `P1v3`. Change it if S1 has no capacity in your region. |
+| `VM_SIZE` | `Standard_D2als_v6` | Lab VM size: `Standard_D2als_v6`, `Standard_D2as_v6`, `Standard_D2s_v6`, `Standard_D2als_v7`, `Standard_D2as_v7`, `Standard_D2as_v5`, `Standard_D2s_v5`, `Standard_B2as_v2` or `Standard_B2s_v2`. Change it if the default isn't available or has no quota in your region. |
 | `PRESENTER_OBJECT_ID`, `PRESENTER_UPN` | signed-in user | Make another user the presenter. Set both. |
 | `APIM_PUBLISHER_EMAIL` | your email or UPN | API Management publisher contact |
 | `SSH_PUBLIC_KEY` | generated | Use your own OpenSSH public key instead of the generated one |
@@ -149,7 +152,9 @@ Security Copilot, Purview, Defender plans, Azure Firewall, VPN, Virtual WAN, AKS
 | --- | --- |
 | `Azure CLI isn't signed in` or a tenant mismatch | Run `az login --tenant <tenant-id>` with the same account as `azd auth login`. |
 | Pre-check: model quota | Choose another region, lower `AI_MODEL_CAPACITY`, purge soft-deleted AI resources (`azd down --purge`), or request quota. |
-| Pre-check: Azure SQL restricted | Your subscription can't create SQL servers in that region. Run `azd env set AZURE_LOCATION <region>`. |
+| Pre-check: Azure SQL restricted, or other region checks fail | Your subscription can't use that region for this lab. The hook prints up to three regions that pass every check for your subscription; run `azd env set AZURE_LOCATION <region>` with one of them, then `azd up`. |
+| Pre-check: resource group already exists in another region | A previous `azd up` created `rg-<env>` in a different region, and a resource group can't move. Switch back to that region, run `azd down --purge --force` first, or create a new environment with `azd env new <name>`. |
+| Pre-check: VM size unavailable or vCPU quota | Pick another current-generation size, for example `azd env set VM_SIZE Standard_D2as_v6` (or `Standard_D2as_v5`), then `azd up`. The hook checks the size's own quota family and the total regional vCPU quota. |
 | App Service plan fails with *No available instances to satisfy this request* | Azure has no free capacity for that size in the region right now. Either run `azd up` again later (capacity often returns within an hour), or switch size and re-run: `azd env set APP_SERVICE_SKU P0v3` (or `B1`), then `azd up`. The rest of the deployment is kept, so the re-run is much faster. |
 | `Couldn't create app registration` | Your account can't register applications in this tenant. Ask an administrator for the Application Developer role. |
 | Sign-in shows a consent or approval prompt | Consent to `User.Read`, or ask an administrator to grant consent for the `sc500-signin-…` app. |
@@ -170,11 +175,11 @@ Approximate fixed **retail** cost while the lab runs, based on Sweden Central li
 | App Service | S1 | $2.28 |
 | API Management | Developer | $1.58 |
 | NAT Gateway and two public IPs | Standard | $1.32 |
-| Lab VM | Standard_B2s | $1.04 |
+| Lab VM | Standard_D2als_v6 | $2.06 |
 | Azure SQL | Basic | $0.16 |
-| **Fixed subtotal** | | **about $11 per day** |
+| **Fixed subtotal** | | **about $12 per day** |
 
-Usage-based charges come on top: model tokens, Log Analytics and Sentinel ingestion, private endpoints, storage, data transfer and disks. Expect **about $12–15 per day** for normal demonstration use.
+Usage-based charges come on top: model tokens, Log Analytics and Sentinel ingestion, private endpoints, storage, data transfer and disks. Expect **about $13–16 per day** for normal demonstration use.
 
 Cost-saving tips:
 

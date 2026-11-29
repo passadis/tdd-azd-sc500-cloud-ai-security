@@ -20,6 +20,9 @@
     "appServicePlanSku": {
       "value": "${APP_SERVICE_SKU=S1}"
     },
+    "vmSize": {
+      "value": "${VM_SIZE=Standard_D2als_v6}"
+    },
     "presenterObjectId": {
       "value": "${PRESENTER_OBJECT_ID}"
     },

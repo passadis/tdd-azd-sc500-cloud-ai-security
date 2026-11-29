@@ -57,6 +57,9 @@ param apimPublisherName string
 @description('Admin username for the lab VM (SSH key authentication only).')
 param vmAdminUsername string
 
+@description('Lab VM size.')
+param vmSize string
+
 @description('Enable encryption at host on the lab VM.')
 param enableEncryptionAtHost bool
 
@@ -240,6 +243,7 @@ module compute './modules/compute.bicep' = {
     bastionSubnetId: network.outputs.bastionSubnetId
     sshPublicKey: sshPublicKey
     adminUsername: vmAdminUsername
+    vmSize: vmSize
     enableEncryptionAtHost: enableEncryptionAtHost
   }
 }

@@ -58,6 +58,20 @@ param aiModelCapacity int = 10
 ])
 param appServicePlanSku string = 'S1'
 
+@description('Lab VM size. Current-generation 2-vCPU sizes only; v6 and v7 sizes use the NVMe disk controller.')
+@allowed([
+  'Standard_D2als_v6'
+  'Standard_D2as_v6'
+  'Standard_D2s_v6'
+  'Standard_D2als_v7'
+  'Standard_D2as_v7'
+  'Standard_D2as_v5'
+  'Standard_D2s_v5'
+  'Standard_B2as_v2'
+  'Standard_B2s_v2'
+])
+param vmSize string = 'Standard_D2als_v6'
+
 // The parameters below are filled by the preprovision hook. 'azd up' resolves parameters before hooks run,
 // so they need empty defaults to avoid prompts. The application module's length checks still reject empty IDs.
 @description('Object ID of the presenter. Becomes the only allowed app user, the SQL Entra admin and Key Vault Secrets Officer.')
@@ -136,6 +150,7 @@ module resources './resources.bicep' = {
     apimPublisherEmail: apimPublisherEmail
     apimPublisherName: apimPublisherName
     vmAdminUsername: vmAdminUsername
+    vmSize: vmSize
     enableEncryptionAtHost: enableEncryptionAtHost
     enableSqlDefender: enableSqlDefender
     canarySecretValue: canarySecretValue
