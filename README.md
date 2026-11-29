@@ -56,7 +56,9 @@ Approximately **40 minutes**. API Management Developer in a virtual network acco
 | EU | `swedencentral` (default), `francecentral`, `germanywestcentral`, `italynorth`, `polandcentral`, `spaincentral`, `westeurope` |
 | US | `eastus`, `eastus2`, `westus`, `westus3`, `northcentralus`, `southcentralus`, `centralus` |
 
-With `DataZoneStandard`, prompts and completions are processed within the data zone of the region, not necessarily in the region itself. Some subscription types can't create Azure SQL servers in every region; the pre-checks detect this.
+With `DataZoneStandard`, prompts and completions are processed within the data zone of the region, not necessarily in the region itself.
+
+**Recommended regions.** Some subscription types can't create Azure SQL servers in popular regions. In two of the author's test subscriptions, `westeurope` and `germanywestcentral` were restricted, while **`swedencentral`** (default), `francecentral` and `spaincentral` (EU), and `westus3` and `centralus` (US) passed every check in at least one of them. You don't need to guess: if the chosen region fails a pre-check, the `preprovision` hook tests the other supported regions for **your** subscription and lists up to three that pass. Nothing is deployed until the checks pass.
 
 ## 🚀 Deploy in 3 Steps
 
@@ -149,7 +151,8 @@ Security Copilot, Purview, Defender plans, Azure Firewall, VPN, Virtual WAN, AKS
 | --- | --- |
 | `Azure CLI isn't signed in` or a tenant mismatch | Run `az login --tenant <tenant-id>` with the same account as `azd auth login`. |
 | Pre-check: model quota | Choose another region, lower `AI_MODEL_CAPACITY`, purge soft-deleted AI resources (`azd down --purge`), or request quota. |
-| Pre-check: Azure SQL restricted | Your subscription can't create SQL servers in that region. Run `azd env set AZURE_LOCATION <region>`. |
+| Pre-check: Azure SQL restricted, or other region checks fail | Your subscription can't use that region for this lab. The hook prints up to three regions that pass every check for your subscription; run `azd env set AZURE_LOCATION <region>` with one of them, then `azd up`. |
+| Pre-check: resource group already exists in another region | A previous `azd up` created `rg-<env>` in a different region, and a resource group can't move. Switch back to that region, run `azd down --purge --force` first, or create a new environment with `azd env new <name>`. |
 | App Service plan fails with *No available instances to satisfy this request* | Azure has no free capacity for that size in the region right now. Either run `azd up` again later (capacity often returns within an hour), or switch size and re-run: `azd env set APP_SERVICE_SKU P0v3` (or `B1`), then `azd up`. The rest of the deployment is kept, so the re-run is much faster. |
 | `Couldn't create app registration` | Your account can't register applications in this tenant. Ask an administrator for the Application Developer role. |
 | Sign-in shows a consent or approval prompt | Consent to `User.Read`, or ask an administrator to grant consent for the `sc500-signin-…` app. |
