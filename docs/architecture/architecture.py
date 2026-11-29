@@ -1,6 +1,6 @@
 """Architecture diagram for the SC-500 lab.
 
-Regenerate demoguide/images/architecture.png (requires Graphviz and `pip install diagrams`):
+Generates docs/architecture/architecture-generated.png, an auto-layout alternative to the hand-drawn\ndemoguide/images/architecture.png (requires Graphviz and `pip install diagrams`):
     python docs/architecture/architecture.py
 """
 
@@ -20,7 +20,7 @@ from diagrams.azure.security import KeyVaults, Sentinel
 from diagrams.azure.storage import StorageAccounts
 from diagrams.azure.web import AppServices
 
-OUTPUT = Path(__file__).resolve().parents[2] / "demoguide" / "images" / "architecture"
+OUTPUT = Path(__file__).resolve().parent / "architecture-generated"
 
 graph_attr = {"fontsize": "20", "pad": "0.4", "nodesep": "0.6", "ranksep": "0.9", "splines": "spline"}
 cluster_attr = {"fontsize": "14", "margin": "16"}

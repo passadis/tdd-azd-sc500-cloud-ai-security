@@ -6,6 +6,7 @@ targetScope = 'subscription'
 param environmentName string
 
 // Regions that offer gpt-4.1-mini 2025-04-14 as DataZoneStandard. EU regions process in the EU data zone, US regions in the US data zone.
+@description('Azure region for all resources.')
 @allowed([
   'swedencentral'
   'francecentral'
@@ -64,8 +65,10 @@ param sshPublicKey string = ''
 @description('API Management publisher contact email; the preprovision hook defaults it to the signed-in user.')
 param apimPublisherEmail string = ''
 
+@description('API Management publisher name.')
 param apimPublisherName string = 'Contoso SC-500 Lab'
 
+@description('Admin username for the lab VM (SSH key authentication only).')
 param vmAdminUsername string = 'labuser'
 
 @description('Opt-in: requires the Microsoft.Compute/EncryptionAtHost subscription feature to be registered.')
@@ -75,35 +78,14 @@ param enableEncryptionAtHost bool = false
 param enableSqlDefender bool = false
 
 @secure()
-@description('Synthetic canary secret value; regenerated on each deployment unless supplied.')
+@description('Synthetic canary secret for the detection demo, never used as a credential. A new value on each deployment is intended.')
 param canarySecretValue string = newGuid()
 
+@description('Deployment timestamp for the created-at tag and the canary secret expiry.')
 param createdAt string = utcNow()
 
+var abbrs = loadJsonContent('./abbreviations.json')
 var resourceToken = toLower(uniqueString(subscription().id, environmentName, location, resourceSuffix))
-var names = {
-  resourceGroup: 'rg-${environmentName}'
-  app: 'app-sc500-${resourceToken}'
-  appPlan: 'asp-sc500-${resourceToken}'
-  identity: 'id-sc500-${resourceToken}'
-  vault: 'kv-sc500-${resourceToken}'
-  storage: 'stsc500${resourceToken}'
-  sqlServer: 'sql-sc500-${resourceToken}'
-  sqlDatabase: 'sqldb-sc500'
-  network: 'vnet-sc500-${resourceToken}'
-  nsg: 'nsg-vm-sc500-${resourceToken}'
-  apimNsg: 'nsg-apim-sc500-${resourceToken}'
-  natGateway: 'nat-sc500-${resourceToken}'
-  natPublicIp: 'pip-nat-sc500-${resourceToken}'
-  vm: 'vm-sc500-${take(resourceToken, 6)}'
-  bastion: 'bas-sc500-${resourceToken}'
-  bastionPublicIp: 'pip-bas-sc500-${resourceToken}'
-  apim: 'apim-sc500-${resourceToken}'
-  ai: 'ai-sc500-${resourceToken}'
-  modelDeployment: 'support-assistant'
-  workspace: 'log-sc500-${resourceToken}'
-  insights: 'appi-sc500-${resourceToken}'
-}
 
 // Environment, ManagedBy, Project and SecurityControl follow the Trainer Demo Deploy tagging convention.
 var tags = {
@@ -118,209 +100,56 @@ var tags = {
 }
 
 resource resourceGroup 'Microsoft.Resources/resourceGroups@2024-03-01' = {
-  name: names.resourceGroup
+  name: '${abbrs.resourcesResourceGroups}${environmentName}'
   location: location
   tags: tags
 }
 
-module network './modules/network.bicep' = {
-  name: 'network'
+module resources './resources.bicep' = {
+  name: 'resources'
   scope: resourceGroup
   params: {
     location: location
     tags: tags
-    networkName: names.network
-    nsgName: names.nsg
-    natGatewayName: names.natGateway
-    natPublicIpName: names.natPublicIp
-    apimNsgName: names.apimNsg
-  }
-}
-
-module monitoring './modules/monitoring.bicep' = {
-  name: 'monitoring'
-  scope: resourceGroup
-  params: {
-    location: location
-    tags: tags
-    workspaceName: names.workspace
-    insightsName: names.insights
-  }
-}
-
-module data './modules/data.bicep' = {
-  name: 'data'
-  scope: resourceGroup
-  params: {
-    location: location
-    tags: tags
-    vaultName: names.vault
-    storageName: names.storage
-    sqlServerName: names.sqlServer
-    sqlDatabaseName: names.sqlDatabase
-    aiName: names.ai
-    modelDeploymentName: names.modelDeployment
+    resourceToken: resourceToken
     aiDeploymentType: aiDeploymentType
     aiModelCapacity: aiModelCapacity
-    sqlAdminObjectId: presenterObjectId
-    sqlAdminName: presenterUpn
-    workspaceId: monitoring.outputs.workspaceId
-    enableSqlDefender: enableSqlDefender
-    securityAlertEmail: apimPublisherEmail
-    canarySecretValue: canarySecretValue
-    // Outlives a 15-day lab block with margin.
-    canarySecretExpiry: dateTimeToEpoch(dateTimeAdd(createdAt, 'P30D'))
-  }
-}
-
-module vaultRole './modules/role-assignments.bicep' = {
-  name: 'vault-presenter-role'
-  scope: resourceGroup
-  params: {
-    vaultName: names.vault
-    deployerObjectId: presenterObjectId
-  }
-  dependsOn: [
-    data
-  ]
-}
-
-module vaultEndpoint './modules/private-endpoint.bicep' = {
-  name: 'endpoint-vault'
-  scope: resourceGroup
-  params: {
-    location: location
-    tags: tags
-    endpointName: 'pe-kv-sc500-${resourceToken}'
-    targetId: data.outputs.vaultId
-    groupId: 'vault'
-    subnetId: network.outputs.endpointSubnetId
-    networkId: network.outputs.networkId
-    dnsZoneName: 'privatelink.vaultcore.azure.net'
-  }
-}
-
-module storageEndpoint './modules/private-endpoint.bicep' = {
-  name: 'endpoint-storage'
-  scope: resourceGroup
-  params: {
-    location: location
-    tags: tags
-    endpointName: 'pe-blob-sc500-${resourceToken}'
-    targetId: data.outputs.storageId
-    groupId: 'blob'
-    subnetId: network.outputs.endpointSubnetId
-    networkId: network.outputs.networkId
-    dnsZoneName: 'privatelink.blob.${environment().suffixes.storage}'
-  }
-}
-
-module sqlEndpoint './modules/private-endpoint.bicep' = {
-  name: 'endpoint-sql'
-  scope: resourceGroup
-  params: {
-    location: location
-    tags: tags
-    endpointName: 'pe-sql-sc500-${resourceToken}'
-    targetId: data.outputs.sqlId
-    groupId: 'sqlServer'
-    subnetId: network.outputs.endpointSubnetId
-    networkId: network.outputs.networkId
-    dnsZoneName: 'privatelink${environment().suffixes.sqlServerHostname}'
-  }
-}
-
-module aiEndpoint './modules/private-endpoint.bicep' = {
-  name: 'endpoint-ai'
-  scope: resourceGroup
-  params: {
-    location: location
-    tags: tags
-    endpointName: 'pe-ai-sc500-${resourceToken}'
-    targetId: data.outputs.aiId
-    groupId: 'account'
-    subnetId: network.outputs.endpointSubnetId
-    networkId: network.outputs.networkId
-    dnsZoneName: 'privatelink.openai.azure.com'
-  }
-}
-
-module app './modules/application.bicep' = {
-  name: 'application'
-  scope: resourceGroup
-  params: {
-    location: location
-    tags: tags
-    planName: names.appPlan
-    appName: names.app
-    identityName: names.identity
-    subnetId: network.outputs.appSubnetId
-    gatewayEndpoint: 'https://${names.apim}.azure-api.net/'
-    gatewayAppId: gatewayAppId
-    modelDeploymentName: data.outputs.modelName
-    insightsConnectionString: monitoring.outputs.insightsConnectionString
-    insightsName: names.insights
-    workspaceId: monitoring.outputs.workspaceId
-    entraClientId: entraClientId
     presenterObjectId: presenterObjectId
-  }
-}
-
-module compute './modules/compute.bicep' = {
-  name: 'compute'
-  scope: resourceGroup
-  params: {
-    location: location
-    tags: tags
-    vmName: names.vm
-    bastionName: names.bastion
-    bastionPublicIpName: names.bastionPublicIp
-    vmSubnetId: network.outputs.vmSubnetId
-    bastionSubnetId: network.outputs.bastionSubnetId
-    sshPublicKey: sshPublicKey
-    adminUsername: vmAdminUsername
-    enableEncryptionAtHost: enableEncryptionAtHost
-  }
-}
-
-module apiManagement './modules/api-management.bicep' = {
-  name: 'api-management'
-  scope: resourceGroup
-  params: {
-    location: location
-    tags: tags
-    name: names.apim
-    publisherName: apimPublisherName
-    publisherEmail: apimPublisherEmail
-    subnetId: network.outputs.apimSubnetId
-    networkId: network.outputs.networkId
-    aiName: names.ai
-    aiEndpoint: data.outputs.aiEndpoint
-    modelDeploymentName: data.outputs.modelName
+    presenterUpn: presenterUpn
+    entraClientId: entraClientId
     gatewayAppId: gatewayAppId
-    callerClientId: app.outputs.identityClientId
-    workspaceId: monitoring.outputs.workspaceId
+    sshPublicKey: sshPublicKey
+    apimPublisherEmail: apimPublisherEmail
+    apimPublisherName: apimPublisherName
+    vmAdminUsername: vmAdminUsername
+    enableEncryptionAtHost: enableEncryptionAtHost
+    enableSqlDefender: enableSqlDefender
+    canarySecretValue: canarySecretValue
+    createdAt: createdAt
   }
 }
 
+// Outputs are saved to the azd environment (.azure/<env>/.env); the hooks and scripts read them by these names.
+output AZURE_LOCATION string = location
+output AZURE_TENANT_ID string = tenant().tenantId
 output AZURE_RESOURCE_GROUP string = resourceGroup.name
-output APP_NAME string = app.outputs.appName
-output APP_URL string = app.outputs.appUrl
-output APP_IDENTITY_NAME string = names.identity
-output APP_IDENTITY_PRINCIPAL_ID string = app.outputs.identityPrincipalId
-output APP_IDENTITY_CLIENT_ID string = app.outputs.identityClientId
-output APIM_NAME string = apiManagement.outputs.name
-output GATEWAY_PRIVATE_IP string = apiManagement.outputs.privateIp
-output AI_NAME string = names.ai
-output AI_MODEL_DEPLOYMENT string = data.outputs.modelName
-output VAULT_NAME string = names.vault
-output STORAGE_NAME string = names.storage
-output SQL_SERVER_NAME string = names.sqlServer
-output SQL_DATABASE_NAME string = names.sqlDatabase
-output VNET_NAME string = names.network
-output NAT_PUBLIC_IP_NAME string = names.natPublicIp
-output VM_NAME string = names.vm
-output VM_ADMIN_USERNAME string = vmAdminUsername
-output VM_PRINCIPAL_ID string = compute.outputs.vmPrincipalId
-output WORKSPACE_NAME string = monitoring.outputs.workspaceName
-output INSIGHTS_NAME string = names.insights
+output APP_NAME string = resources.outputs.APP_NAME
+output APP_URL string = resources.outputs.APP_URL
+output APP_IDENTITY_NAME string = resources.outputs.APP_IDENTITY_NAME
+output APP_IDENTITY_PRINCIPAL_ID string = resources.outputs.APP_IDENTITY_PRINCIPAL_ID
+output APP_IDENTITY_CLIENT_ID string = resources.outputs.APP_IDENTITY_CLIENT_ID
+output APIM_NAME string = resources.outputs.APIM_NAME
+output GATEWAY_PRIVATE_IP string = resources.outputs.GATEWAY_PRIVATE_IP
+output AI_NAME string = resources.outputs.AI_NAME
+output AI_MODEL_DEPLOYMENT string = resources.outputs.AI_MODEL_DEPLOYMENT
+output VAULT_NAME string = resources.outputs.VAULT_NAME
+output STORAGE_NAME string = resources.outputs.STORAGE_NAME
+output SQL_SERVER_NAME string = resources.outputs.SQL_SERVER_NAME
+output SQL_DATABASE_NAME string = resources.outputs.SQL_DATABASE_NAME
+output VNET_NAME string = resources.outputs.VNET_NAME
+output NAT_PUBLIC_IP_NAME string = resources.outputs.NAT_PUBLIC_IP_NAME
+output VM_NAME string = resources.outputs.VM_NAME
+output VM_ADMIN_USERNAME string = resources.outputs.VM_ADMIN_USERNAME
+output VM_PRINCIPAL_ID string = resources.outputs.VM_PRINCIPAL_ID
+output WORKSPACE_NAME string = resources.outputs.WORKSPACE_NAME
+output INSIGHTS_NAME string = resources.outputs.INSIGHTS_NAME

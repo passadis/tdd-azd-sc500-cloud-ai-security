@@ -58,7 +58,7 @@ Find the exact names with `azd env get-values`. Most resources are named `<type>
 <img src="https://raw.githubusercontent.com/passadis/tdd-azd-sc500-cloud-ai-security/refs/heads/main/demoguide/images/architecture.png" alt="SC-500 lab architecture" style="width:70%;">
 <br></br>
 
-<img src="https://raw.githubusercontent.com/passadis/tdd-azd-sc500-cloud-ai-security/refs/heads/main/demoguide/images/resource-group-overview.png" alt="Resource group overview" style="width:70%;">
+<img src="https://raw.githubusercontent.com/passadis/tdd-azd-sc500-cloud-ai-security/refs/heads/main/demoguide/images/rg-overview.png" alt="Resource group overview" style="width:70%;">
 <br></br>
 
 <img src="https://raw.githubusercontent.com/passadis/tdd-azd-sc500-cloud-ai-security/refs/heads/main/demoguide/images/vnet-subnets.png" alt="Virtual network subnets" style="width:70%;">
@@ -74,31 +74,31 @@ Pre-demo checklist (about 10 minutes before you start):
 
 1. **Identity without secrets (8 min).** In Microsoft Entra ID, open the **sc500-signin-…** app registration and show **Certificates & secrets**: no client secrets, one federated credential for the app's managed identity. Open **sc500-gateway-api-…** and show the `Gateway.Invoke` app role; under **Enterprise applications**, *Assignment required* is **Yes**.
 
-<img src="https://raw.githubusercontent.com/passadis/tdd-azd-sc500-cloud-ai-security/refs/heads/main/demoguide/images/signin-app-federated-credential.png" alt="Federated credential instead of a client secret" style="width:70%;">
+<img src="https://raw.githubusercontent.com/passadis/tdd-azd-sc500-cloud-ai-security/refs/heads/main/demoguide/images/entra-fc.png" alt="Federated credential instead of a client secret" style="width:70%;">
 <br></br>
 
 2. Browse to the app URL and sign in as the presenter. Then sign in with a second account in a private window and show the **403**: Entra authenticated the user, but App Service authentication authorizes only the presenter.
 
-<img src="https://raw.githubusercontent.com/passadis/tdd-azd-sc500-cloud-ai-security/refs/heads/main/demoguide/images/app-support-copilot.png" alt="Contoso Support Copilot with synthetic cases" style="width:70%;">
+<img src="https://raw.githubusercontent.com/passadis/tdd-azd-sc500-cloud-ai-security/refs/heads/main/demoguide/images/app-signedin.png" alt="Contoso Support Copilot with synthetic cases" style="width:70%;">
 <br></br>
 
 3. **Network before RBAC (8 min).** From your laptop, run `az keyvault secret list --vault-name <VAULT_NAME>`. It fails with *Connection is not an approved private link*, even though you are the vault's Secrets Officer. Compare `Resolve-DnsName <VAULT_NAME>.vault.azure.net` on the laptop (public address) with `dig +short` on the VM through Bastion (private `10.222.2.x`).
 
-<img src="https://raw.githubusercontent.com/passadis/tdd-azd-sc500-cloud-ai-security/refs/heads/main/demoguide/images/keyvault-networking.png" alt="Key Vault with public network access disabled" style="width:70%;">
+<img src="https://raw.githubusercontent.com/passadis/tdd-azd-sc500-cloud-ai-security/refs/heads/main/demoguide/images/kv-network.png" alt="Key Vault with public network access disabled" style="width:70%;">
 <br></br>
 
 4. **Data access is not management access (8 min).** On the VM, the VM's own identity gets **403** from Key Vault and Storage, and `sqlcmd` with its managed identity fails to log in. Storage account keys are rejected because shared key access is disabled.
 
 5. **Secure the AI path (10 min).** Ask the Copilot about SC-1001. In API Management, open **APIs** > *Support OpenAI* > inbound policy: `validate-azure-ad-token` (audience, allowed client, required role), then `authentication-managed-identity` to the model. On the VM, show three refusals: no token (**401**), wrong caller (Entra refuses to issue the token) and bypassing the gateway (the model returns *PermissionDenied*).
 
-<img src="https://raw.githubusercontent.com/passadis/tdd-azd-sc500-cloud-ai-security/refs/heads/main/demoguide/images/apim-gateway-policy.png" alt="API Management AI gateway policy" style="width:70%;">
+<img src="https://raw.githubusercontent.com/passadis/tdd-azd-sc500-cloud-ai-security/refs/heads/main/demoguide/images/apim-openai-policies.png" alt="API Management AI gateway policy" style="width:70%;">
 <br></br>
 
 6. **Hardening (8 min).** The VM has no public IP and uses Trusted Launch, and administration goes through Bastion. App Service uses HTTPS only and TLS 1.2, with FTP and basic publishing credentials disabled and VNet integration routing all traffic through NAT.
 
-7. **Detect and investigate (10 min).** In Log Analytics, query the Key Vault audit events (`SecretGet`, `Forbidden`, caller IP from the VM subnet). In Microsoft Sentinel, open the *SC-500 lab: denied Key Vault data-plane access* incident and walk through its entities and timeline. Optionally, read the canary secret as the presenter from the VM to raise the **High** *canary secret was read* incident.
+7. **Detect and investigate (10 min).** In Log Analytics, query the Key Vault audit events (`SecretGet`, `Forbidden`, caller IP from the VM subnet). In Microsoft Sentinel (or the Defender portal, if your tenant uses it), open the *SC-500 lab: denied Key Vault data-plane access* alert or incident and walk through its entities and timeline. Optionally, read the canary secret as the presenter from the VM to raise the **High** *SC-500 lab: canary secret was read* alert.
 
-<img src="https://raw.githubusercontent.com/passadis/tdd-azd-sc500-cloud-ai-security/refs/heads/main/demoguide/images/sentinel-incident.png" alt="Microsoft Sentinel incident from a denied Key Vault read" style="width:70%;">
+<img src="https://raw.githubusercontent.com/passadis/tdd-azd-sc500-cloud-ai-security/refs/heads/main/demoguide/images/sentinel-alerts.png" alt="Microsoft Sentinel alerts in the Defender portal: canary secret read (High) and denied Key Vault access (Medium)" style="width:70%;">
 <br></br>
 
 8. **Posture and trade-offs (8 min).** Walk through the scanner triage in the [security notes](https://github.com/passadis/tdd-azd-sc500-cloud-ai-security/blob/main/docs/SECURITY-NOTES.md): scanner misattributions, design exceptions (public app with Entra sign-in, Key Vault purge protection off for a disposable lab) and cost-gated options (Defender for SQL).

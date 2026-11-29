@@ -196,4 +196,4 @@ The canary recipe, which raises a **High** incident, requires `az login` as the 
 | Redeploy the app code | `azd deploy` |
 | Remove the lab | `azd down --purge --force`. This deletes the resource group, purges soft-deleted resources and removes the two app registrations. |
 
-Deallocating the VM saves only its compute cost. Bastion, APIM Developer, the App Service plan, NAT Gateway, public IPs and private endpoints keep billing until the resource group is deleted. See the [README](../README.md#cost-and-cleanup) for costs and cleanup.
+Deallocating the VM saves only its compute cost. Bastion, APIM Developer, the App Service plan, NAT Gateway, public IPs and private endpoints keep billing until the resource group is deleted. See the [README](../README.md#-cost-management) for costs and cleanup.
