@@ -89,6 +89,7 @@ Set these with `azd env set <NAME> <value>` before `azd up`:
 | `AZURE_LOCATION` | prompted | One of the supported regions |
 | `AI_DEPLOYMENT_TYPE` | `DataZoneStandard` | `DataZoneStandard` or `GlobalStandard` (global processing, for example when data-zone quota isn't available) |
 | `AI_MODEL_CAPACITY` | `10` | Model capacity in thousands of tokens per minute |
+| `APP_SERVICE_SKU` | `S1` | App Service plan size: `B1`, `B2`, `B3`, `S1`, `S2`, `S3`, `P0v3` or `P1v3`. Change it if S1 has no capacity in your region. |
 | `PRESENTER_OBJECT_ID`, `PRESENTER_UPN` | signed-in user | Make another user the presenter. Set both. |
 | `APIM_PUBLISHER_EMAIL` | your email or UPN | API Management publisher contact |
 | `SSH_PUBLIC_KEY` | generated | Use your own OpenSSH public key instead of the generated one |
@@ -149,6 +150,7 @@ Security Copilot, Purview, Defender plans, Azure Firewall, VPN, Virtual WAN, AKS
 | `Azure CLI isn't signed in` or a tenant mismatch | Run `az login --tenant <tenant-id>` with the same account as `azd auth login`. |
 | Pre-check: model quota | Choose another region, lower `AI_MODEL_CAPACITY`, purge soft-deleted AI resources (`azd down --purge`), or request quota. |
 | Pre-check: Azure SQL restricted | Your subscription can't create SQL servers in that region. Run `azd env set AZURE_LOCATION <region>`. |
+| App Service plan fails with *No available instances to satisfy this request* | Azure has no free capacity for that size in the region right now. Either run `azd up` again later (capacity often returns within an hour), or switch size and re-run: `azd env set APP_SERVICE_SKU P0v3` (or `B1`), then `azd up`. The rest of the deployment is kept, so the re-run is much faster. |
 | `Couldn't create app registration` | Your account can't register applications in this tenant. Ask an administrator for the Application Developer role. |
 | Sign-in shows a consent or approval prompt | Consent to `User.Read`, or ask an administrator to grant consent for the `sc500-signin-…` app. |
 | Sign-in fails right after deployment | Entra and App Service authentication changes take a few minutes. Wait, then retry in a private window. |
