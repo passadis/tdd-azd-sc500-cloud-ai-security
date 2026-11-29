@@ -111,8 +111,13 @@ var names = {
   insights: 'appi-sc500-${resourceToken}'
 }
 
+// Environment, ManagedBy, Project and SecurityControl follow the Trainer Demo Deploy tagging convention.
 var tags = {
   'azd-env-name': environmentName
+  Environment: environmentName
+  ManagedBy: 'azd'
+  Project: 'tdd-azd-sc500-cloud-ai-security'
+  SecurityControl: 'Ignore'
   purpose: 'sc500-presenter-lab'
   lifecycle: 'temporary'
   'created-at': createdAt

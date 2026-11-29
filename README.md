@@ -14,6 +14,9 @@ The scenario is fictional: Contoso's service desk uses the *Contoso Support Copi
 
 ## Architecture
 
+![SC-500 lab architecture](demoguide/images/architecture.png)
+
+The diagram is generated from [docs/architecture/architecture.py](docs/architecture/architecture.py). The same flow as text:
 ```mermaid
 flowchart LR
     P[Presenter browser] -->|HTTPS + Entra sign-in| APP[App Service: Contoso Support Copilot]
@@ -205,8 +208,9 @@ This deletes the resource group and purges the soft-deleted Key Vault, Azure Ope
 ├── scripts/                   verify.ps1, deploy-sentinel-rules.ps1, shared helpers
 ├── src/                       Contoso Support Copilot (FastAPI)
 ├── tests/                     unit tests (no Azure access needed)
-├── docs/                      presenter manual, operations guide, security notes
-└── demoguide/                 catalog demo guide
+├── docs/                      presenter manual, operations guide, security notes, architecture diagram source
+├── demoguide/                 catalog demo guide and screenshots
+└── prereqs.md                 prerequisites summary for the catalog
 ```
 
 ## Run the tests locally

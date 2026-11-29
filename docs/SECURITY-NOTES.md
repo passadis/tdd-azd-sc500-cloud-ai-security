@@ -26,6 +26,10 @@ Result: **53 passed, 30 failed.** No suppressions are added to the code, so ever
 | CKV_AZURE_50 | VM | **Design exception** | Platform patching and assessment use Azure-managed VM extensions. |
 | CKV_AZURE_206, 212, 225, 229 | Storage, App Service, SQL | **Cost exception** | Zone redundancy, replication and multi-instance failover are unnecessary for a single-presenter lab. |
 
+## Tags
+
+Every resource, including the resource group, carries the Trainer Demo Deploy standard tags `Environment`, `ManagedBy`, `Project` and `SecurityControl: Ignore`, plus `azd-env-name`. In some organizations, `SecurityControl: Ignore` exempts resources from automated security remediation that would otherwise change the lab during a demo. Remove it if your organization doesn't use it or doesn't allow it.
+
 ## Tenant footprint
 
 `azd up` creates two single-tenant app registrations (and their service principals) named `sc500-signin-<env>-<suffix>` and `sc500-gateway-api-<env>-<suffix>`. The signed-in user is added as owner. Nothing tenant-wide is changed: no admin consent, Conditional Access, authentication-method or policy settings. `azd down` deletes both registrations and removes them from the Entra recycle bin.

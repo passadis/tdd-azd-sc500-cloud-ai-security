@@ -102,6 +102,7 @@ resource gatewayLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2024
   parent: gatewayZone
   name: 'lab-network'
   location: 'global'
+  tags: tags
   properties: {
     registrationEnabled: false
     virtualNetwork: {
