@@ -84,6 +84,21 @@ if ($existingGroup) {
     if ($existingModelUnits -or $existingVms) { Write-Info "$labGroup already holds $existingModelUnits model units and $existingVms $vmSize VM; they count toward this run." }
 }
 
+$script:ArmToken = $null
+function Find-VmSku([string]$Region, [string]$Size) {
+    # The SKU list is paginated by contract, so follow nextLink. Invoke-RestMethod is used because
+    # nextLink URLs contain '&' characters that az.cmd can't receive unquoted on Windows.
+    if (-not $script:ArmToken) { $script:ArmToken = (Invoke-Az account get-access-token --resource https://management.azure.com/).accessToken }
+    $headers = @{ Authorization = "Bearer $script:ArmToken" }
+    $url = "https://management.azure.com/subscriptions/$subscriptionId/providers/Microsoft.Compute/skus?api-version=2021-07-01&`$filter=location eq '$Region'"
+    while ($url) {
+        $page = Invoke-RestMethod -Uri $url -Headers $headers
+        $match = @($page.value) | Where-Object { $_.resourceType -eq 'virtualMachines' -and $_.name -eq $Size } | Select-Object -First 1
+        if ($match) { return $match }
+        $url = $page.PSObject.Properties['nextLink']?.Value
+    }
+}
+
 function Test-LabRegion([string]$Region, [int]$ModelNeeded, [int]$ExistingVms = 0, [switch]$Quiet) {
     # Quiet mode (region scan) stops at the first issue; checks run cheapest first.
     $issues = [System.Collections.Generic.List[string]]::new()
@@ -105,8 +120,7 @@ function Test-LabRegion([string]$Region, [int]$ModelNeeded, [int]$ExistingVms = 
 
     # The Compute SKUs REST API is much faster than 'az vm list-skus'. The VM isn't zonal, so only
     # location-wide restrictions block it; zone-only restrictions don't.
-    $skus = Invoke-Az rest --method get --url "https://management.azure.com/subscriptions/$subscriptionId/providers/Microsoft.Compute/skus?api-version=2021-07-01&`$filter=location eq '$Region'"
-    $sku = @($skus.value) | Where-Object { $_.resourceType -eq 'virtualMachines' -and $_.name -eq $vmSize } | Select-Object -First 1
+    $sku = Find-VmSku $Region $vmSize
     if (-not $sku -or @($sku.restrictions | Where-Object type -eq 'Location').Count) {
         $issues.Add("$vmSize isn't available to this subscription in $Region; set another size with 'azd env set VM_SIZE <size>'.")
         return , $issues
@@ -143,6 +157,9 @@ if ($failures.Count) {
         } else {
             Write-Warn 'No supported region passes every check. Request SQL access, vCPU or model quota for your preferred region, or set AI_DEPLOYMENT_TYPE to GlobalStandard.'
         }
+    }
+    if ($existingGroup) {
+        throw "Pre-checks failed for $location. Nothing new was deployed, and resources already in $labGroup are kept. Fix the issues above and re-run 'azd up'. To use another region instead, first remove this deployment ('azd down --purge --force') or create a new environment ('azd env new <name>')."
     }
     throw "Pre-checks failed for $location. Nothing has been deployed. Fix the issues above or choose another region, then re-run 'azd up'."
 }
