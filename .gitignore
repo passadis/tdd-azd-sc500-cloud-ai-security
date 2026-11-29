@@ -1,0 +1,16 @@
+# azd environments: contain the generated SSH private key and environment values. Never commit.
+.azure/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+src/.env
+
+# Key material
+*.pem
+*.key
+id_*
+*-vm-key
+*-vm-key.pub

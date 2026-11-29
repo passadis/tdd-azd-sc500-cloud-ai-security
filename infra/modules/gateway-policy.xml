@@ -1,0 +1,27 @@
+<policies>
+  <inbound>
+    <base />
+    <validate-azure-ad-token tenant-id="__TENANT_ID__" header-name="Authorization" failed-validation-httpcode="401">
+      <client-application-ids>
+        <application-id>__CALLER_CLIENT_ID__</application-id>
+      </client-application-ids>
+      <audiences>
+        <audience>__GATEWAY_APP_ID__</audience>
+        <audience>api://__GATEWAY_APP_ID__</audience>
+      </audiences>
+      <required-claims>
+        <claim name="roles" match="all">
+          <value>Gateway.Invoke</value>
+        </claim>
+      </required-claims>
+    </validate-azure-ad-token>
+    <set-header name="api-key" exists-action="delete" />
+    <authentication-managed-identity resource="https://cognitiveservices.azure.com" output-token-variable-name="backend-token" ignore-error="false" />
+    <set-header name="Authorization" exists-action="override">
+      <value>@("Bearer " + (string)context.Variables["backend-token"])</value>
+    </set-header>
+  </inbound>
+  <backend><base /></backend>
+  <outbound><base /></outbound>
+  <on-error><base /></on-error>
+</policies>

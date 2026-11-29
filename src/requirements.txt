@@ -1,0 +1,7 @@
+fastapi>=0.115,<1
+uvicorn[standard]>=0.34,<1
+gunicorn>=23,<24
+azure-identity>=1.19,<2
+openai>=1.66,<2
+httpx>=0.28,<1
+azure-monitor-opentelemetry>=1.6,<2

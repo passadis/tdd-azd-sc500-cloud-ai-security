@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
+
+name: tdd-azd-sc500-cloud-ai-security
+metadata:
+  template: tdd-azd-sc500-cloud-ai-security@1.0.0
+
+infra:
+  provider: bicep
+  path: ./infra
+
+services:
+  web:
+    project: ./src
+    language: python
+    host: appservice
+
+# PowerShell 7 hooks run on Windows, macOS, Linux and Codespaces.
+hooks:
+  preprovision:
+    shell: pwsh
+    run: ./infra/hooks/preprovision.ps1
+    interactive: true
+    continueOnError: false
+  postprovision:
+    shell: pwsh
+    run: ./infra/hooks/postprovision.ps1
+    interactive: true
+    continueOnError: false
+  postdeploy:
+    shell: pwsh
+    run: ./infra/hooks/postdeploy.ps1
+    interactive: true
+    continueOnError: true
+  postdown:
+    shell: pwsh
+    run: ./infra/hooks/postdown.ps1
+    interactive: true
+    continueOnError: true
