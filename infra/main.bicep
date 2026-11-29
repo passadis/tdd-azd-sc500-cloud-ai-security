@@ -45,6 +45,19 @@ param aiDeploymentType string = 'DataZoneStandard'
 @description('Model capacity in thousands of tokens per minute.')
 param aiModelCapacity int = 10
 
+@description('App Service plan SKU. Change it when the default S1 has no capacity in the region; Basic and higher support the VNet integration this lab needs.')
+@allowed([
+  'B1'
+  'B2'
+  'B3'
+  'S1'
+  'S2'
+  'S3'
+  'P0v3'
+  'P1v3'
+])
+param appServicePlanSku string = 'S1'
+
 // The parameters below are filled by the preprovision hook. 'azd up' resolves parameters before hooks run,
 // so they need empty defaults to avoid prompts. The application module's length checks still reject empty IDs.
 @description('Object ID of the presenter. Becomes the only allowed app user, the SQL Entra admin and Key Vault Secrets Officer.')
@@ -114,6 +127,7 @@ module resources './resources.bicep' = {
     resourceToken: resourceToken
     aiDeploymentType: aiDeploymentType
     aiModelCapacity: aiModelCapacity
+    appServicePlanSku: appServicePlanSku
     presenterObjectId: presenterObjectId
     presenterUpn: presenterUpn
     entraClientId: entraClientId

@@ -22,6 +22,8 @@ param aiDeploymentType string
 @description('Model capacity in thousands of tokens per minute.')
 param aiModelCapacity int
 
+@description('App Service plan SKU for the support app.')
+param appServicePlanSku string
 @minLength(36)
 @maxLength(36)
 @description('Object ID of the presenter: the only allowed app user, the SQL Entra admin and Key Vault Secrets Officer.')
@@ -222,6 +224,7 @@ module app './modules/application.bicep' = {
     workspaceId: monitoring.outputs.workspaceId
     entraClientId: entraClientId
     presenterObjectId: presenterObjectId
+    appServicePlanSku: appServicePlanSku
   }
 }
 

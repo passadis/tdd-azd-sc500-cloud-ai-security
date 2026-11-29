@@ -10,6 +10,18 @@ param modelDeploymentName string
 param insightsConnectionString string
 param insightsName string
 param workspaceId string
+@description('App Service plan SKU. Basic and higher support the VNet integration this lab needs.')
+@allowed([
+  'B1'
+  'B2'
+  'B3'
+  'S1'
+  'S2'
+  'S3'
+  'P0v3'
+  'P1v3'
+])
+param appServicePlanSku string = 'S1'
 @minLength(36)
 @maxLength(36)
 param entraClientId string
@@ -29,8 +41,8 @@ resource plan 'Microsoft.Web/serverfarms@2023-12-01' = {
   tags: tags
   kind: 'linux'
   sku: {
-    name: 'S1'
-    tier: 'Standard'
+    name: appServicePlanSku
+    tier: startsWith(appServicePlanSku, 'B') ? 'Basic' : (startsWith(appServicePlanSku, 'S') ? 'Standard' : 'PremiumV3')
   }
   properties: {
     reserved: true

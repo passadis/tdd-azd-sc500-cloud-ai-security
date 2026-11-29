@@ -17,6 +17,9 @@
     "aiModelCapacity": {
       "value": "${AI_MODEL_CAPACITY=10}"
     },
+    "appServicePlanSku": {
+      "value": "${APP_SERVICE_SKU=S1}"
+    },
     "presenterObjectId": {
       "value": "${PRESENTER_OBJECT_ID}"
     },
