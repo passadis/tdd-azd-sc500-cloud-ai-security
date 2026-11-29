@@ -44,31 +44,25 @@ param aiDeploymentType string = 'DataZoneStandard'
 @description('Model capacity in thousands of tokens per minute.')
 param aiModelCapacity int = 10
 
-@minLength(36)
-@maxLength(36)
+// The parameters below are filled by the preprovision hook. 'azd up' resolves parameters before hooks run,
+// so they need empty defaults to avoid prompts. The application module's length checks still reject empty IDs.
 @description('Object ID of the presenter. Becomes the only allowed app user, the SQL Entra admin and Key Vault Secrets Officer.')
-param presenterObjectId string
+param presenterObjectId string = ''
 
-@minLength(1)
 @description('User principal name of the presenter (SQL Entra admin login name).')
-param presenterUpn string
+param presenterUpn string = ''
 
-@minLength(36)
-@maxLength(36)
 @description('Client ID of the sign-in app registration created by the preprovision hook.')
-param entraClientId string
+param entraClientId string = ''
 
-@minLength(36)
-@maxLength(36)
 @description('Client ID of the gateway API app registration created by the preprovision hook.')
-param gatewayAppId string
+param gatewayAppId string = ''
 
-@minLength(1)
 @description('OpenSSH public key for the lab VM. The preprovision hook generates a key pair under .azure/<env>/.')
-param sshPublicKey string
+param sshPublicKey string = ''
 
-@minLength(1)
-param apimPublisherEmail string
+@description('API Management publisher contact email; the preprovision hook defaults it to the signed-in user.')
+param apimPublisherEmail string = ''
 
 param apimPublisherName string = 'Contoso SC-500 Lab'
 
