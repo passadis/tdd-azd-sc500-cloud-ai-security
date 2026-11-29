@@ -1,0 +1,21 @@
+{
+  "aiServicesOpenAI": "ai-",
+  "apiManagementService": "apim-",
+  "computeVirtualMachines": "vm-",
+  "insightsComponents": "appi-",
+  "keyVaultVaults": "kv-",
+  "managedIdentityUserAssignedIdentities": "id-",
+  "networkBastionHosts": "bas-",
+  "networkNatGateways": "nat-",
+  "networkNetworkSecurityGroups": "nsg-",
+  "networkPrivateEndpoints": "pe-",
+  "networkPublicIPAddresses": "pip-",
+  "networkVirtualNetworks": "vnet-",
+  "operationalInsightsWorkspaces": "log-",
+  "resourcesResourceGroups": "rg-",
+  "sqlServers": "sql-",
+  "sqlServersDatabases": "sqldb-",
+  "storageStorageAccounts": "st",
+  "webServerFarms": "asp-",
+  "webSitesAppService": "app-"
+}
