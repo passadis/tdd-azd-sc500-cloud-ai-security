@@ -7,8 +7,12 @@ param vmSubnetId string
 param bastionSubnetId string
 param sshPublicKey string
 param adminUsername string
+param vmSize string
 @description('Requires the subscription feature Microsoft.Compute/EncryptionAtHost to be registered first.')
 param enableEncryptionAtHost bool
+
+// v6 and v7 sizes only expose NVMe disks; older generations use SCSI.
+var useNvme = endsWith(vmSize, '_v6') || endsWith(vmSize, '_v7')
 
 var cloudInit = '''
 #cloud-config
@@ -18,11 +22,10 @@ packages:
   - curl
   - jq
 runcmd:
-  - curl -sL https://aka.ms/InstallAzureCLIDeb | bash
+  # Azure guest patching can hold the apt lock during first boot, so wait for it and retry.
+  - [bash, -c, 'for i in $(seq 1 10); do curl -sL https://aka.ms/InstallAzureCLIDeb | bash && break; sleep 30; done; command -v az']
   - curl -sSL -o /tmp/pmp.deb https://packages.microsoft.com/config/ubuntu/22.04/packages-microsoft-prod.deb
-  - dpkg -i /tmp/pmp.deb
-  - apt-get update -qq
-  - apt-get install -y -qq sqlcmd
+  - [bash, -c, 'for i in $(seq 1 20); do apt-get -o DPkg::Lock::Timeout=120 install -y -qq /tmp/pmp.deb && apt-get -o DPkg::Lock::Timeout=120 update -qq && apt-get -o DPkg::Lock::Timeout=120 install -y -qq sqlcmd && break; sleep 15; done; command -v sqlcmd']
 '''
 
 resource publicIp 'Microsoft.Network/publicIPAddresses@2024-05-01' = {
@@ -66,6 +69,7 @@ resource nic 'Microsoft.Network/networkInterfaces@2024-05-01' = {
   location: location
   tags: tags
   properties: {
+    enableAcceleratedNetworking: true
     ipConfigurations: [
       {
         name: 'internal'
@@ -90,7 +94,7 @@ resource vm 'Microsoft.Compute/virtualMachines@2024-07-01' = {
   }
   properties: {
     hardwareProfile: {
-      vmSize: 'Standard_B2s'
+      vmSize: vmSize
     }
     // encryptionAtHost is rejected (even when false) unless the subscription feature is registered, so emit it only when enabled.
     securityProfile: union({
@@ -120,7 +124,7 @@ resource vm 'Microsoft.Compute/virtualMachines@2024-07-01' = {
         }
       }
     }
-    storageProfile: {
+    storageProfile: union({
       imageReference: {
         publisher: 'Canonical'
         offer: '0001-com-ubuntu-server-jammy'
@@ -133,7 +137,7 @@ resource vm 'Microsoft.Compute/virtualMachines@2024-07-01' = {
           storageAccountType: 'Standard_LRS'
         }
       }
-    }
+    }, useNvme ? { diskControllerType: 'NVMe' } : {})
     networkProfile: {
       networkInterfaces: [
         {

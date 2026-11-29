@@ -52,6 +52,7 @@ if ($regions -notcontains $location) {
 }
 $deploymentType = Get-EnvValue $envValues 'AI_DEPLOYMENT_TYPE' 'DataZoneStandard'
 $capacity = [int](Get-EnvValue $envValues 'AI_MODEL_CAPACITY' '10')
+$vmSize = Get-EnvValue $envValues 'VM_SIZE' 'Standard_D2als_v6'
 $zoneNote = if ($deploymentType -eq 'DataZoneStandard') { "$($script:SupportedRegions[$location]) data zone" } else { 'global processing' }
 Write-Pass "$location, gpt-4.1-mini $deploymentType ($zoneNote), capacity $capacity"
 
@@ -67,18 +68,23 @@ if ($existingGroup -and $existingGroup.location -ne $location) {
 # A retry after a partly failed 'azd up' already holds this environment's model deployment and VM,
 # so only the difference from what exists must still be free.
 $existingModelUnits = 0
-$existingBVcpus = 0
+$existingVms = 0
 if ($existingGroup) {
     foreach ($account in @(Invoke-AzSub cognitiveservices account list -g $labGroup | Where-Object { $_.location -eq $location })) {
         $existingModelUnits += (@(Invoke-AzSub cognitiveservices account deployment list -g $labGroup -n $account.name |
                 Where-Object { $_.properties.model.name -eq 'gpt-4.1-mini' -and $_.sku.name -eq $deploymentType }) |
             ForEach-Object { [int]$_.sku.capacity } | Measure-Object -Sum).Sum
     }
-    $existingBVcpus = 2 * @(Invoke-AzSub vm list -g $labGroup | Where-Object { $_.location -eq $location -and $_.hardwareProfile.vmSize -eq 'Standard_B2s' }).Count
-    if ($existingModelUnits -or $existingBVcpus) { Write-Info "$labGroup already holds $existingModelUnits model units and $existingBVcpus B-series vCPUs; they count toward this run." }
+    $labVms = @(Invoke-AzSub vm list -g $labGroup | Where-Object { $_.location -eq $location })
+    $otherSize = $labVms | Where-Object { $_.hardwareProfile.vmSize -ne $vmSize } | Select-Object -First 1
+    if ($otherSize) {
+        throw "The lab VM in $labGroup is $($otherSize.hardwareProfile.vmSize), but this run deploys $vmSize. Resizing between disk controller types (SCSI and NVMe) can't happen in place. Run 'azd env set VM_SIZE $($otherSize.hardwareProfile.vmSize)' if that size is allowed, or remove the environment with 'azd down --purge --force' first."
+    }
+    $existingVms = $labVms.Count
+    if ($existingModelUnits -or $existingVms) { Write-Info "$labGroup already holds $existingModelUnits model units and $existingVms $vmSize VM; they count toward this run." }
 }
 
-function Test-LabRegion([string]$Region, [int]$ModelNeeded, [int]$VcpuNeeded, [switch]$Quiet) {
+function Test-LabRegion([string]$Region, [int]$ModelNeeded, [int]$ExistingVms = 0, [switch]$Quiet) {
     # Quiet mode (region scan) stops at the first issue; checks run cheapest first.
     $issues = [System.Collections.Generic.List[string]]::new()
     function Pass([string]$Message) { if (-not $Quiet) { Write-Pass $Message } }
@@ -92,10 +98,6 @@ function Test-LabRegion([string]$Region, [int]$ModelNeeded, [int]$VcpuNeeded, [s
     if ($usage -and $freeModel -ge $ModelNeeded) { Pass "Model quota $($usage.currentValue)/$($usage.limit) used; $ModelNeeded more needed" }
     else { $issues.Add("Only $freeModel of the $ModelNeeded additional model quota units are free for $deploymentType in $Region. Soft-deleted AI resources keep their quota until purged ('azd down --purge'); you can also lower AI_MODEL_CAPACITY or request quota."); if ($Quiet) { return , $issues } }
 
-    $bFamily = Invoke-AzSub vm list-usage -l $Region | Where-Object { $_.name.value -eq 'standardBSFamily' }
-    if ($bFamily -and ($bFamily.limit - $bFamily.currentValue) -ge $VcpuNeeded) { Pass "B-series vCPU quota $($bFamily.currentValue)/$($bFamily.limit) used; $VcpuNeeded more needed" }
-    else { $issues.Add("Fewer than $VcpuNeeded B-series vCPUs are free in $Region; request a quota increase."); if ($Quiet) { return , $issues } }
-
     $model = Invoke-AzSub cognitiveservices model list -l $Region |
         Where-Object { $_.kind -eq 'OpenAI' -and $_.model.name -eq 'gpt-4.1-mini' -and $_.model.version -eq '2025-04-14' }
     if ($model -and (@($model.model.skus.name) -contains $deploymentType)) { Pass "gpt-4.1-mini 2025-04-14 is offered as $deploymentType" }
@@ -104,13 +106,27 @@ function Test-LabRegion([string]$Region, [int]$ModelNeeded, [int]$VcpuNeeded, [s
     # The Compute SKUs REST API is much faster than 'az vm list-skus'. The VM isn't zonal, so only
     # location-wide restrictions block it; zone-only restrictions don't.
     $skus = Invoke-Az rest --method get --url "https://management.azure.com/subscriptions/$subscriptionId/providers/Microsoft.Compute/skus?api-version=2021-07-01&`$filter=location eq '$Region'"
-    $b2s = @($skus.value) | Where-Object { $_.resourceType -eq 'virtualMachines' -and $_.name -eq 'Standard_B2s' } | Select-Object -First 1
-    if ($b2s -and -not @($b2s.restrictions | Where-Object type -eq 'Location').Count) { Pass 'Standard_B2s VM size is available' }
-    else { $issues.Add("Standard_B2s isn't available to this subscription in $Region.") }
+    $sku = @($skus.value) | Where-Object { $_.resourceType -eq 'virtualMachines' -and $_.name -eq $vmSize } | Select-Object -First 1
+    if (-not $sku -or @($sku.restrictions | Where-Object type -eq 'Location').Count) {
+        $issues.Add("$vmSize isn't available to this subscription in $Region; set another size with 'azd env set VM_SIZE <size>'.")
+        return , $issues
+    }
+    Pass "$vmSize VM size is available"
+
+    # The SKU family name matches the quota (usage) name; the regional total applies on top of it.
+    $vcpus = [int](@($sku.capabilities | Where-Object name -eq 'vCPUs')[0].value)
+    $vcpuNeeded = [Math]::Max(0, $vcpus * (1 - $ExistingVms))
+    $usage = Invoke-AzSub vm list-usage -l $Region
+    foreach ($quotaName in $sku.family, 'cores') {
+        $quota = $usage | Where-Object { $_.name.value -eq $quotaName } | Select-Object -First 1
+        $label = if ($quotaName -eq 'cores') { 'Total regional vCPU' } else { "$quotaName vCPU" }
+        if ($quota -and ($quota.limit - $quota.currentValue) -ge $vcpuNeeded) { Pass "$label quota $($quota.currentValue)/$($quota.limit) used; $vcpuNeeded more needed" }
+        else { $issues.Add("Fewer than $vcpuNeeded vCPUs of $label quota are free in $Region; request a quota increase or set another VM_SIZE."); if ($Quiet) { return , $issues } }
+    }
     return , $issues
 }
 
-$failures = Test-LabRegion $location ([Math]::Max(0, $capacity - $existingModelUnits)) ([Math]::Max(0, 2 - $existingBVcpus))
+$failures = Test-LabRegion $location ([Math]::Max(0, $capacity - $existingModelUnits)) $existingVms
 if ($failures.Count) {
     $failures | ForEach-Object { Write-Fail $_ }
     if (-not $existingGroup) {
@@ -119,13 +135,13 @@ if ($failures.Count) {
         $candidates = @($regions | Where-Object { $_ -ne $location } | Sort-Object -Stable { $script:SupportedRegions[$_] -ne $zone })
         $passing = [System.Collections.Generic.List[string]]::new()
         foreach ($region in $candidates) {
-            try { if ((Test-LabRegion $region $capacity 2 -Quiet).Count -eq 0) { $passing.Add($region); Write-Pass "$region ($($script:SupportedRegions[$region]) data zone)" } } catch { }
+            try { if ((Test-LabRegion $region $capacity -Quiet).Count -eq 0) { $passing.Add($region); Write-Pass "$region ($($script:SupportedRegions[$region]) data zone)" } } catch { }
             if ($passing.Count -ge 3) { break }
         }
         if ($passing.Count) {
             Write-Host "`nSwitch region and re-run, for example:`n  azd env set AZURE_LOCATION $($passing[0])`n  azd up" -ForegroundColor Yellow
         } else {
-            Write-Warn 'No supported region passes every check. Request SQL access, B-series vCPU or model quota for your preferred region, or set AI_DEPLOYMENT_TYPE to GlobalStandard.'
+            Write-Warn 'No supported region passes every check. Request SQL access, vCPU or model quota for your preferred region, or set AI_DEPLOYMENT_TYPE to GlobalStandard.'
         }
     }
     throw "Pre-checks failed for $location. Nothing has been deployed. Fix the issues above or choose another region, then re-run 'azd up'."
