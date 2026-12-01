@@ -45,18 +45,18 @@ param aiDeploymentType string = 'DataZoneStandard'
 @description('Model capacity in thousands of tokens per minute.')
 param aiModelCapacity int = 10
 
-@description('App Service plan SKU. Change it when the default S1 has no capacity in the region; Basic and higher support the VNet integration this lab needs.')
+@description('App Service plan SKU. Premium v3 is the default because legacy Basic/Standard plan creation has been observed to fail with "No available instances to satisfy this request".')
 @allowed([
+  'P0v3'
+  'P1v3'
   'B1'
   'B2'
   'B3'
   'S1'
   'S2'
   'S3'
-  'P0v3'
-  'P1v3'
 ])
-param appServicePlanSku string = 'S1'
+param appServicePlanSku string = 'P0v3'
 
 @description('Lab VM size. Current-generation 2-vCPU sizes only; v6 and v7 sizes use the NVMe disk controller.')
 @allowed([
