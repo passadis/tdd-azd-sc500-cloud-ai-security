@@ -5,7 +5,7 @@
 
 .DESCRIPTION
   1. Confirms Azure CLI is signed in as a user in the same tenant as the target subscription.
-  2. Selects the subscription and a supported region if azd hasn't set them yet.
+  2. Selects the subscription, a supported region and the App Service plan (P0v3 preselected) if they aren't set yet.
   3. Checks model quota, Azure SQL availability and VM capacity in that region before a ~35-minute deployment starts.
   4. Records the presenter (the signed-in user), a resource-name suffix and an APIM publisher email.
   5. Generates an SSH key pair for the lab VM under .azure/<env>/ (git-ignored) unless SSH_PUBLIC_KEY is already set.
@@ -55,6 +55,29 @@ $capacity = [int](Get-EnvValue $envValues 'AI_MODEL_CAPACITY' '10')
 $vmSize = Get-EnvValue $envValues 'VM_SIZE' 'Standard_D2als_v6'
 $zoneNote = if ($deploymentType -eq 'DataZoneStandard') { "$($script:SupportedRegions[$location]) data zone" } else { 'global processing' }
 Write-Pass "$location, gpt-4.1-mini $deploymentType ($zoneNote), capacity $capacity"
+
+Write-Step 'App Service plan'
+# Must match @allowed on appServicePlanSku in infra/main.bicep.
+$appSkus = [ordered]@{
+    P0v3 = 'Premium v3, 1 vCPU (recommended)'
+    P1v3 = 'Premium v3, 2 vCPU'
+    B1   = 'Basic, legacy'; B2 = 'Basic, legacy'; B3 = 'Basic, legacy'
+    S1   = 'Standard, legacy'; S2 = 'Standard, legacy'; S3 = 'Standard, legacy'
+}
+$appSku = Get-EnvValue $envValues 'APP_SERVICE_SKU'
+if (-not $appSku) {
+    Write-Info 'Legacy Basic (B*) and Standard (S*) plans have been observed to fail with "No available instances to satisfy this request". Keep P0v3 unless you have a reason to change it.'
+    $keys = @($appSkus.Keys)
+    $index = Read-Choice 'Select the App Service plan' @($keys | ForEach-Object { "$_ - $($appSkus[$_])" }) 0
+    $appSku = $keys[$index]
+    Set-AzdEnv 'APP_SERVICE_SKU' $appSku
+}
+$canonicalSku = @($appSkus.Keys) | Where-Object { $_ -eq $appSku } | Select-Object -First 1
+if (-not $canonicalSku) { throw "APP_SERVICE_SKU '$appSku' isn't supported. Choose one of: $(@($appSkus.Keys) -join ', '). Run: azd env set APP_SERVICE_SKU P0v3" }
+if ($canonicalSku -cne $appSku) { $appSku = $canonicalSku; Set-AzdEnv 'APP_SERVICE_SKU' $appSku }
+if ($appSku -match '^[BS]\d$') {
+    Write-Warn "$appSku is a legacy plan. Creating Basic and Standard plans has been observed to fail with 'No available instances to satisfy this request'. P0v3 is recommended and costs less than S1: azd env set APP_SERVICE_SKU P0v3"
+} else { Write-Pass "$appSku - $($appSkus[$appSku])" }
 
 Write-Step "Capacity checks in $location"
 

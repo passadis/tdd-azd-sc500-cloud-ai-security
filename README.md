@@ -13,7 +13,7 @@ The scenario is fictional: Contoso's service desk uses the *Contoso Support Copi
 
 | Area | Resources |
 | --- | --- |
-| Application | 1 App Service plan (S1 Linux), 1 web app (Python 3.12, FastAPI), 1 user-assigned managed identity, App Service authentication with a federated credential (no client secret) |
+| Application | 1 App Service plan (P0v3 Linux), 1 web app (Python 3.12, FastAPI), 1 user-assigned managed identity, App Service authentication with a federated credential (no client secret) |
 | AI | 1 Azure OpenAI account with a `gpt-4.1-mini` deployment (`DataZoneStandard` by default), 1 API Management Developer instance in internal VNet mode with an Entra-validating policy |
 | Data | 1 Key Vault (RBAC, 7-day soft delete, `demo-canary` trap secret), 1 Storage account (no shared keys), 1 Azure SQL server with a Basic database (Entra-only, audited) |
 | Network | 1 VNet with 5 subnets, 4 private endpoints with private DNS zones, 2 NSGs, 1 NAT Gateway, 1 Azure Bastion (Basic) |
@@ -70,7 +70,7 @@ Sign in to both CLIs with the same account and tenant first: `azd auth login`, t
    azd init -t passadis/tdd-azd-sc500-cloud-ai-security
    ```
 
-2. Deploy. azd asks for the subscription and region.
+2. Deploy. azd asks for the subscription and region, then the App Service plan: press Enter to keep the preselected `P0v3`. Legacy Basic and Standard plans have been observed to fail.
 
    ```bash
    azd up
@@ -91,7 +91,7 @@ Set these with `azd env set <NAME> <value>` before `azd up`:
 | `AZURE_LOCATION` | prompted | One of the supported regions |
 | `AI_DEPLOYMENT_TYPE` | `DataZoneStandard` | `DataZoneStandard` or `GlobalStandard` (global processing, for example when data-zone quota isn't available) |
 | `AI_MODEL_CAPACITY` | `10` | Model capacity in thousands of tokens per minute |
-| `APP_SERVICE_SKU` | `S1` | App Service plan size: `B1`, `B2`, `B3`, `S1`, `S2`, `S3`, `P0v3` or `P1v3`. Change it if S1 has no capacity in your region. |
+| `APP_SERVICE_SKU` | prompted, `P0v3` preselected | App Service plan size: `P0v3`, `P1v3`, `B1`, `B2`, `B3`, `S1`, `S2` or `S3`. The first `azd up` asks for it; press Enter to keep `P0v3`. Keep a Premium v3 size: creating the legacy Basic (`B*`) and Standard (`S*`) plans has been observed to fail with *No available instances to satisfy this request*, and `P0v3` costs less than `S1`. Setting it beforehand skips the prompt. |
 | `VM_SIZE` | `Standard_D2als_v6` | Lab VM size: `Standard_D2als_v6`, `Standard_D2as_v6`, `Standard_D2s_v6`, `Standard_D2als_v7`, `Standard_D2as_v7`, `Standard_D2as_v5`, `Standard_D2s_v5`, `Standard_B2as_v2` or `Standard_B2s_v2`. Change it if the default isn't available or has no quota in your region. |
 | `PRESENTER_OBJECT_ID`, `PRESENTER_UPN` | signed-in user | Make another user the presenter. Set both. |
 | `APIM_PUBLISHER_EMAIL` | your email or UPN | API Management publisher contact |
@@ -103,7 +103,7 @@ Set these with `azd env set <NAME> <value>` before `azd up`:
 
 | Step | What happens |
 | --- | --- |
-| `preprovision` hook | Confirms Azure CLI is signed in as a user in the subscription's tenant. Asks for the subscription and region if they aren't set yet. Checks model quota, Azure SQL availability and VM capacity, and stops early with a clear message if something is missing. Records you as the presenter, generates an SSH key pair under `.azure/<env>/` and creates the two Entra app registrations. |
+| `preprovision` hook | Confirms Azure CLI is signed in as a user in the subscription's tenant. Asks for the subscription, region and App Service plan (`P0v3` preselected) if they aren't set yet. Checks model quota, Azure SQL availability and VM capacity, and stops early with a clear message if something is missing. Records you as the presenter, generates an SSH key pair under `.azure/<env>/` and creates the two Entra app registrations. |
 | Provision | Deploys `infra/main.bicep` at subscription scope, which creates the resource group and calls `infra/resources.bicep`. |
 | `postprovision` hook | Adds the App Service callback and a managed-identity federated credential to the sign-in app, and assigns `Gateway.Invoke` to the app's managed identity. |
 | Deploy | Packages `src/` and deploys it to App Service, which builds it with Oryx. |
@@ -155,7 +155,7 @@ Security Copilot, Purview, Defender plans, Azure Firewall, VPN, Virtual WAN, AKS
 | Pre-check: Azure SQL restricted, or other region checks fail | Your subscription can't use that region for this lab. The hook prints up to three regions that pass every check for your subscription; run `azd env set AZURE_LOCATION <region>` with one of them, then `azd up`. |
 | Pre-check: resource group already exists in another region | A previous `azd up` created `rg-<env>` in a different region, and a resource group can't move. Switch back to that region, run `azd down --purge --force` first, or create a new environment with `azd env new <name>`. |
 | Pre-check: VM size unavailable or vCPU quota | Pick another current-generation size, for example `azd env set VM_SIZE Standard_D2as_v6` (or `Standard_D2as_v5`), then `azd up`. The hook checks the size's own quota family and the total regional vCPU quota. |
-| App Service plan fails with *No available instances to satisfy this request* | Azure has no free capacity for that size in the region right now. Either run `azd up` again later (capacity often returns within an hour), or switch size and re-run: `azd env set APP_SERVICE_SKU P0v3` (or `B1`), then `azd up`. The rest of the deployment is kept, so the re-run is much faster. |
+| App Service plan fails with *No available instances to satisfy this request* | Azure has no free capacity for that size in the region right now. This has been observed mostly with the legacy Basic and Standard plans. Either run `azd up` again later (capacity often returns within an hour), or switch size and re-run: `azd env set APP_SERVICE_SKU P0v3` (or `P1v3` if P0v3 is the size that failed), then `azd up`. The rest of the deployment is kept, so the re-run is much faster. |
 | `Couldn't create app registration` | Your account can't register applications in this tenant. Ask an administrator for the Application Developer role. |
 | Sign-in shows a consent or approval prompt | Consent to `User.Read`, or ask an administrator to grant consent for the `sc500-signin-…` app. |
 | Sign-in fails right after deployment | Entra and App Service authentication changes take a few minutes. Wait, then retry in a private window. |
@@ -172,7 +172,7 @@ Approximate fixed **retail** cost while the lab runs, based on Sweden Central li
 | Resource | SKU | Approximate cost per day |
 | --- | --- | --- |
 | Azure Bastion | Basic | $4.56 |
-| App Service | S1 | $2.28 |
+| App Service | P0v3 (Linux) | $2.14 |
 | API Management | Developer | $1.58 |
 | NAT Gateway and two public IPs | Standard | $1.32 |
 | Lab VM | Standard_D2als_v6 | $2.06 |

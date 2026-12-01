@@ -12,16 +12,16 @@ param insightsName string
 param workspaceId string
 @description('App Service plan SKU. Basic and higher support the VNet integration this lab needs.')
 @allowed([
+  'P0v3'
+  'P1v3'
   'B1'
   'B2'
   'B3'
   'S1'
   'S2'
   'S3'
-  'P0v3'
-  'P1v3'
 ])
-param appServicePlanSku string = 'S1'
+param appServicePlanSku string = 'P0v3'
 @minLength(36)
 @maxLength(36)
 param entraClientId string

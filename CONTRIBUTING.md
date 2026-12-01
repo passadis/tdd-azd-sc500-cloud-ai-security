@@ -34,7 +34,7 @@ azd down --purge --force
 
 Testing checklist:
 
-- [ ] `azd up` completes without errors and without parameter prompts other than subscription and region
+- [ ] `azd up` completes without errors and without parameter prompts other than subscription, region and App Service plan
 - [ ] All resources appear in the resource group with the expected tags
 - [ ] Outputs are populated in `.azure/<env>/.env`
 - [ ] `scripts/verify.ps1` passes, presenter sign-in works and an AI answer is returned

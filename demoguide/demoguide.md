@@ -44,7 +44,7 @@ Contoso's service desk runs the fictional *Contoso Support Copilot*, an AI-assis
 Find the exact names with `azd env get-values`. Most resources are named `<type>-sc500-<token>`.
 
 - rg-%azdenvironmentname% - Azure Resource Group, with every resource tagged `azd-env-name`.
-- app-sc500-…, asp-sc500-…, id-sc500-… - App Service web app (Python), its S1 plan and its user-assigned managed identity. Entra sign-in is restricted to the presenter.
+- app-sc500-…, asp-sc500-…, id-sc500-… - App Service web app (Python), its P0v3 plan and its user-assigned managed identity. Entra sign-in is restricted to the presenter.
 - apim-sc500-… - API Management Developer in **internal** VNet mode: the AI gateway. Its policy accepts only the app identity holding the `Gateway.Invoke` app role.
 - ai-sc500-… - Azure OpenAI with a `gpt-4.1-mini` deployment (`DataZoneStandard` by default), with key authentication disabled and private access only.
 - kv-sc500-… - Key Vault (RBAC, private, `demo-canary` trap secret).
